@@ -3,9 +3,7 @@
 A reproducible research project for exploring respiratory audio using the
 [ICBHI 2017 Respiratory Sound Database](https://bhichallenge.med.auth.gr/).
 
-The initial goal is to inspect the recordings and annotations, visualize
-waveforms and spectrograms, and build a reliable data pipeline before training
-any machine-learning models.
+The initial goal is to explore the respiratory sound recordings, extract and analyse relevant acoustic features, and investigate how these features relate to the presence of crackles and wheezes. Based on this analysis, the project will develop a data pipeline and evaluate machine-learning models for classifying respiratory sound events.
 
 > Research/education only. 
 > This project is not a medical device and does not provide clinical diagnoses.
@@ -77,14 +75,6 @@ pip install -r requirements.txt
 pip install -e .
 python -m respiratory_sound_analysis.inspect_dataset
 ```
-
-## First milestone
-
-- [ ] Download and place ICBHI files in `data/raw/icbhi/`
-- [ ] Verify recordings have matching annotation files
-- [ ] Inspect sample rates, durations and channel counts
-- [ ] Visualize a recording and its respiratory-cycle annotations
-- [ ] Summarize class counts before deciding on preprocessing
 
 ## Research hygiene
 

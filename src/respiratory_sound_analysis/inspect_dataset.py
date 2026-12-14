@@ -43,8 +43,22 @@ def inspect(data_dir: Path = DATA_DIR) -> None:
     if missing[:10]:
         print("Examples:", ", ".join(missing[:10]))
 
-    # Display metadata for a sample recording.
-    sample_path = recordings[0]
+    # Display metadata for a sample recording (blank for first one, or choose a number).
+    print("\nAvailable recordings:", len(recordings))
+    print("Enter a recording number, or press Enter to select the first one.")
+
+    while True:
+        choice = input("Recording number: ").strip()
+        if choice == "":
+            sample_index = 0
+            break
+        if choice.isdigit():
+            sample_index = int(choice) - 1
+            if 0 <= sample_index < len(recordings):
+                break
+        print(f"Please enter a number between 1 and {len(recordings)}, or press Enter.")
+
+    sample_path = recordings[sample_index]
     audio, sample_rate = sf.read(sample_path)
     duration = len(audio) / sample_rate
     print("\nExample recording")
