@@ -7,8 +7,8 @@ The initial goal is to inspect the recordings and annotations, visualize
 waveforms and spectrograms, and build a reliable data pipeline before training
 any machine-learning models.
 
-> Research/education only. This project is not a medical device and does not
-> provide clinical diagnoses.
+> Research/education only. 
+> This project is not a medical device and does not provide clinical diagnoses.
 
 ## Dataset
 
@@ -24,9 +24,16 @@ their corresponding annotation `.txt` files, and the metadata files supplied
 with the dataset. The inspection script searches recursively, so subfolders
 are also acceptable.
 
-Do not commit the dataset to Git. It is not included in this repository.
+The original dataset is not uploaded to Git! It is not included in this repository.
 Review and comply with the dataset's current terms and cite the original dataset
 paper when publishing work based on it.
+
+## Getting started
+
+There are two ways to set up and run this project:
+
+- **Docker:** Runs the project inside an isolated container with its own Python environment and dependencies. This helps ensure consistent behaviour across different machines.
+- **Local Python environment:** Runs the project directly on your computer using a Python virtual environment (`venv`). This avoids Docker but requires Python and any necessary system dependencies to be installed locally.
 
 ## Quick start (Docker)
 

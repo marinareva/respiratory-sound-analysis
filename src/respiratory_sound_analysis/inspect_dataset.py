@@ -1,5 +1,8 @@
 """Basic ICBHI file checks and a waveform/spectrogram visualization."""
 
+# Run from the project root:
+# docker compose run --rm app python -m respiratory_sound_analysis.inspect_dataset
+
 from pathlib import Path
 import sys
 
@@ -11,6 +14,7 @@ from scipy.signal import spectrogram
 DATA_DIR = Path("data/raw/icbhi")
 
 
+# find all wav recording; return paths in a sorted list 
 def find_recordings(data_dir: Path) -> list[Path]:
     return sorted(data_dir.rglob("*.wav"))
 
@@ -32,6 +36,7 @@ def inspect(data_dir: Path = DATA_DIR) -> None:
         print("No WAV files found. Check the extraction path.")
         sys.exit(1)
 
+    # extract filenames without extesnsion, check for wav files without corresponding txt file
     annotation_stems = {p.stem for p in annotations}
     missing = [p.name for p in recordings if p.stem not in annotation_stems]
     print(f"Missing annotation: {len(missing)}")
@@ -48,15 +53,18 @@ def inspect(data_dir: Path = DATA_DIR) -> None:
     print(f"  Duration   : {duration:.2f} s")
     print(f"  Shape      : {audio.shape}")
 
+    # checks for stereo recording, convert to mono
     if audio.ndim == 2:
         audio = audio.mean(axis=1)
 
+    # setup spectrogram
     times = np.arange(len(audio)) / sample_rate
     frequencies, frame_times, power = spectrogram(
         audio, fs=sample_rate, nperseg=min(1024, len(audio)),
         noverlap=min(768, max(0, min(1024, len(audio)) - 1))
     )
 
+    # visualize spectrogram
     fig, axes = plt.subplots(2, 1, figsize=(13, 7), constrained_layout=True)
     axes[0].plot(times, audio, linewidth=0.5)
     axes[0].set(title=f"Waveform — {sample_path.name}",
@@ -72,12 +80,30 @@ def inspect(data_dir: Path = DATA_DIR) -> None:
     )
     axes[1].set_ylim(0, min(2000, sample_rate / 2))
 
-    output_dir = Path("outputs/figures")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / "example_recording.png"
-    fig.savefig(output_path, dpi=160)
-    print(f"\nSaved visualization: {output_path.resolve()}")
+    
+    # Ask whether figure should be saved
+    save_choice = input(
+        "\nWould you like to save this visualization? (y/n): "
+    ).strip().lower()
+
+    if save_choice == "y":
+        output_dir = Path("outputs/figures")
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        # Use the actual recording filename.
+        output_path = output_dir / f"{sample_path.stem}.png"
+
+        fig.savefig(output_path, dpi=160)
+        print(f"\nSaved visualization: {output_path.resolve()}")
+
+    elif save_choice == "n":
+        print("\nVisualization was not saved.")
+
+    else:
+        print("\nInvalid choice. Visualization was not saved.")
+
     plt.show()
+
 
 
 if __name__ == "__main__":
