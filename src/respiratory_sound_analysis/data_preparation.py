@@ -1,14 +1,67 @@
 
-"""Functions for selecting, loading and playing respiratory recordings."""
+"""Functions for preparing and organizing respiratory sound data."""
 
 from pathlib import Path
 
 import soundfile as sf
 from IPython.display import Audio, display
-
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data" / "raw" / "icbhi"
+
+
+def importAudioMetadata(data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """
+    Import recording metadata from the ICBHI WAV files.
+    One row per recording. Eight columns per row with metadata.
+    Audio signals are (yet) not loaded into memory.
+    """
+
+    # Check whether the dataset directory exists.
+    if not data_dir.exists():
+        raise FileNotFoundError(
+            f"Dataset directory not found: {data_dir.resolve()}"
+        )
+
+    # Find all WAV recordings.
+    recordings = sorted(data_dir.rglob("*.wav"))
+    if not recordings:
+        raise FileNotFoundError(
+            f"No WAV recordings found in: {data_dir.resolve()}"
+        )
+
+    # Create a list to store the metadata.
+    metadata = []
+
+    for recording in recordings:
+        # Extract information from the filename.
+        filename = recording.name
+        patient_number, recording_index, chest_location, acquisition_mode, recording_equipment = (
+            recording.stem.split("_")
+        )
+
+        # Read WAV metadata without loading the audio signal.
+        audio_info = sf.info(recording)
+
+        # Store the information for this recording.
+        metadata.append({
+            "filename": filename,
+            "patient_number": patient_number,
+            "recording_index": recording_index,
+            "chest_location": chest_location,
+            "acquisition_mode": acquisition_mode,
+            "recording_equipment": recording_equipment,
+            "sampling_frequency": audio_info.samplerate,
+            "file_path": recording.relative_to(PROJECT_ROOT)  # just location
+        })
+
+    # Convert the metadata into a Pandas DataFrame.
+    metadata_table = pd.DataFrame(metadata)
+
+    print(f"Successfully imported metadata for {len(metadata_table)} recordings.")
+
+    return metadata_table
 
 
 def play_recording(data_dir: Path = DATA_DIR) -> None:

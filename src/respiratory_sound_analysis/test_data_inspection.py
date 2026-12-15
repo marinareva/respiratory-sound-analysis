@@ -101,7 +101,7 @@ def inspect(data_dir: Path = DATA_DIR) -> None:
     ).strip().lower()
 
     if save_choice == "y":
-        output_dir = Path("outputs/figures")
+        output_dir = Path("data/report/figures")
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Use the actual recording filename.
