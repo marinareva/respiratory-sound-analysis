@@ -39,7 +39,7 @@ def importAudioMetadata(data_dir: Path = DATA_DIR) -> pd.DataFrame:
 
     for recording in recordings:
         # Extract information from the filename.
-        filename = recording.name
+        filename = recording.stem
         patient_number, recording_index, chest_location, acquisition_mode, recording_equipment = (
             recording.stem.split("_")
         )
@@ -67,8 +67,124 @@ def importAudioMetadata(data_dir: Path = DATA_DIR) -> pd.DataFrame:
     return metadata_table
 
 
+def load_annotations(annotation_path: Path) -> pd.DataFrame:
+    """
+    Load respiratory cycle annotations from a TXT file.
+    Each row contains:
+    - Start time
+    - End time
+    - Crackles (0 or 1)
+    - Wheezes (0 or 1)
+    (presence = 1, absence = 0)
+    """
 
-def analyse_recording(metadata: pd.DataFrame) -> None:
+    if not annotation_path.exists():
+        raise FileNotFoundError(
+            f"Annotation file not found: {annotation_path}"
+        )
+
+    annotations = pd.read_csv(
+        annotation_path,
+        sep=r"\s+",
+        header=None,
+        names=[
+            "start_time",
+            "end_time",
+            "crackles",
+            "wheezes"
+        ]
+    )
+
+    return annotations
+
+
+def _display_recordings(patient_recordings: pd.DataFrame, markings: bool = False) -> None:
+    """
+    Display the audio player and waveform for each recording.
+    Optionally include respiratory cycle annotations (defined by 'markings').
+    Helper function for `analyse_recording()`.
+    """
+
+    for _, recording in patient_recordings.iterrows():
+
+        # Load the audio signal.
+        audio, sample_rate = sf.read(
+            PROJECT_ROOT / recording["file_path"]
+        )
+
+        duration = len(audio) / sample_rate
+
+        print(f"\nRecording: {recording['filename']}")
+        print(f"Sample rate: {sample_rate} Hz")
+        print(f"Duration: {duration:.2f} seconds")
+
+        # Display the audio player.
+        display(Audio(audio, rate=sample_rate, normalize=False))
+
+        # Convert stereo audio to mono for waveform visualisation.
+        if audio.ndim == 2:
+            waveform = audio.mean(axis=1)
+        else:
+            waveform = audio
+
+        time = np.arange(len(waveform)) / sample_rate
+
+        # Plot the waveform.
+        fig, ax = plt.subplots(figsize=(13, 3))
+
+        ax.text(
+            0.01, 1.08,
+            "Crackles (C)     Wheezes (W)",
+            transform=ax.transAxes,
+            ha="left",
+            va="bottom",
+            fontsize=9
+        )
+        
+        ax.plot(time, waveform, linewidth=0.5)
+
+        ax.set_title(recording["filename"])
+        ax.set_xlabel("Time (seconds)")
+        ax.set_ylabel("Amplitude")
+        ax.set_xlim(0, duration)
+        ax.grid(True, alpha=0.3)
+
+        # Add respiratory cycle annotations if requested.
+        if markings:
+
+            annotation_path = (
+                PROJECT_ROOT / recording["file_path"]
+            ).with_suffix(".txt")
+
+            annotations = load_annotations(annotation_path)
+
+            for _, cycle in annotations.iterrows():
+
+                start = cycle["start_time"]
+                end = cycle["end_time"]
+
+                # Mark the beginning and end of the respiratory cycle.
+                ax.axvline(start, color="green", linestyle="--", alpha=0.7, ymin=0.5, ymax=1)
+                ax.axvline(end, color="red", linestyle="--", alpha=0.7, ymin=0, ymax=0.5)
+
+                # Describe the events present in this cycle.
+                crackles = "Yes" if cycle["crackles"] == 1 else "No"
+                wheezes = "Yes" if cycle["wheezes"] == 1 else "No"
+
+                ax.text(
+                    (start + end) / 2,
+                    0.98,
+                    f"C: {crackles}\nW: {wheezes}",
+                    transform=ax.get_xaxis_transform(),
+                    ha="center",
+                    va="top",
+                    fontsize=8
+                )
+
+        plt.tight_layout()
+        plt.show()
+
+def analyse_recording(metadata: pd.DataFrame, markings: bool = False) -> None:
     """
     Display all recordings belonging to a patient.
 
@@ -117,47 +233,29 @@ def analyse_recording(metadata: pd.DataFrame) -> None:
     print(f"\nPatient {patient_number}")
     print(f"Number of recordings: {len(patient_recordings)}")
 
-    # Process each recording belonging to the patient.
-    for _, recording in patient_recordings.iterrows():
+    # Display the recordings.
+    _display_recordings(patient_recordings, markings=markings)
 
-        # Load the audio signal.
-        audio, sample_rate = sf.read(
-            PROJECT_ROOT / recording["file_path"]
-        )
+    # Offer annotated view after the initial unmarked view.
+    if not markings:
 
-        # Calculate recording duration.
-        duration = len(audio) / sample_rate
+        while True:
+            choice = input(
+                "\nWould you like to see the same graphs with annotations, "
+                "i.e. beginning and end of respiratory cycle and "
+                "presence/absence of crackles and wheezes? (y/n): "
+            ).strip().lower()
 
-        # Display recording information.
-        print(f"\nRecording: {recording['filename']}")
-        print(f"Sample rate: {sample_rate} Hz")
-        print(f"Duration: {duration:.2f} seconds")
+            if choice == "y":
+                _display_recordings(patient_recordings, markings=True)
+                break
 
-        # Display the audio player.
-        display(Audio(audio, rate=sample_rate, normalize=False))
+            elif choice == "n":
+                print("No annotated graphs will be displayed.")
+                break
 
-        # Convert stereo recordings to mono for waveform visualisation.
-        if audio.ndim == 2:
-            # if stereo, calculate avg of two channels at each time sample
-            # simplification for visualization: original recording untouched
-            waveform = audio.mean(axis=1)
-        else:
-            waveform = audio
+            else:
+                print("Please enter 'y' or 'n'.")
 
-        # Create the time axis.
-        time = np.arange(len(waveform)) / sample_rate
 
-        # Plot the amplitude waveform.
-        fig, ax = plt.subplots(figsize=(13, 3))
-
-        ax.plot(time, waveform, linewidth=0.5)
-
-        ax.set_title(recording["filename"])
-        ax.set_xlabel("Time (seconds)")
-        ax.set_ylabel("Amplitude")
-
-        ax.set_xlim(0, duration)
-        ax.grid(True, alpha=0.3)
-
-        plt.tight_layout()
-        plt.show()
+# next
