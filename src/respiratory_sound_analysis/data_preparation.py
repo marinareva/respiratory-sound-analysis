@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 import soundfile as sf
 from IPython.display import Audio, display
@@ -129,21 +130,37 @@ def _display_recordings(patient_recordings: pd.DataFrame, markings: bool = False
 
         time = np.arange(len(waveform)) / sample_rate
 
-        # Plot the waveform.
-        fig, ax = plt.subplots(figsize=(13, 3))
+        # Create the figure layout.
+        fig = plt.figure(figsize=(13, 4.5), layout="constrained")
 
-        ax.text(
-            0.01, 1.08,
-            "Crackles (C)     Wheezes (W)",
-            transform=ax.transAxes,
-            ha="left",
-            va="bottom",
-            fontsize=9
+        if markings:
+            grid = fig.add_gridspec(
+                3, 1,
+                height_ratios=[0.12, 1, 0.12]
+            )
+        else:
+            grid = fig.add_gridspec(
+                2, 1,
+                height_ratios=[0.12, 1]
+            )
+
+        # Area 1: Header.
+        header_ax = fig.add_subplot(grid[0])
+        header_ax.axis("off")
+        header_ax.text(
+            0.5, 0.5,
+            recording["filename"],
+            ha="center",
+            va="center",
+            fontsize=12,
+            fontweight="bold"
         )
-        
+
+        # Area 2: Waveform.
+        ax = fig.add_subplot(grid[1])
+
         ax.plot(time, waveform, linewidth=0.5)
 
-        ax.set_title(recording["filename"])
         ax.set_xlabel("Time (seconds)")
         ax.set_ylabel("Amplitude")
         ax.set_xlim(0, duration)
@@ -151,6 +168,28 @@ def _display_recordings(patient_recordings: pd.DataFrame, markings: bool = False
 
         # Add respiratory cycle annotations if requested.
         if markings:
+                    
+            legend_elements = [
+                Line2D([], [], color="none", label="Crackles (C)"),
+                Line2D([], [], color="none", label="Wheezes (W)"),
+                Line2D([], [], color="green", linestyle="--",
+                    label="Cycle beginning"),
+                Line2D([], [], color="red", linestyle="--",
+                    label="Cycle ending")
+            ]
+
+            # Area 3: Footer legend.
+            legend_ax = fig.add_subplot(grid[2])
+            legend_ax.axis("off")
+
+            legend_ax.legend(
+                handles=legend_elements,
+                loc="center",
+                ncol=4,
+                frameon=False,
+                fontsize=9,
+                handlelength=2
+            )
 
             annotation_path = (
                 PROJECT_ROOT / recording["file_path"]
@@ -181,7 +220,6 @@ def _display_recordings(patient_recordings: pd.DataFrame, markings: bool = False
                     fontsize=8
                 )
 
-        plt.tight_layout()
         plt.show()
 
 def analyse_recording(metadata: pd.DataFrame, markings: bool = False) -> None:

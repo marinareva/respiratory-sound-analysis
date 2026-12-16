@@ -1,28 +1,29 @@
-# Respiratory Sound Analysis
+# Respiratory Sound Analysis (MuLu)
 
 A reproducible research project for exploring respiratory audio using the
 [ICBHI 2017 Respiratory Sound Database](https://bhichallenge.med.auth.gr/).
 
-The initial goal is to explore the respiratory sound recordings, extract and analyse relevant acoustic features, and investigate how these features relate to the presence of crackles and wheezes. Based on this analysis, the project will develop a data pipeline and evaluate machine-learning models for classifying respiratory sound events.
+The initial goal is to explore respiratory sound recordings, extract and identify relevant acoustic features, and investigate their relatioship with the presence of crackles and wheezes. Based on this analysis, the project will develop a data pipeline and evaluate machine-learning models for classifying respiratory sound events.
 
-> Research/education only. 
-> This project is not a medical device and does not provide clinical diagnoses.
+> *Research/education only*
+> *This project is not a medical device and does not provide clinical diagnoses.*
+
+MuLu, short for *`Music in the Lungs`* is the informal name of this project, reflecting the author's interest in exploring the connections between music production and respiratory sound analysis.
 
 ## Dataset
 
-Download the database and accompanying metadata from the official ICBHI
-challenge website. Extract the original files into:
+Download the database and accompanying metadata from the official ICBHI challenge website. 
+7Extract the original files into:
 
-```text
+```
 data/raw/icbhi/
 ```
 
-Keep the original filenames. The directory should contain the `.wav` recordings,
+Keep the original filenames. The directory should contain `.wav` recordings,
 their corresponding annotation `.txt` files, and the metadata files supplied
-with the dataset. The inspection script searches recursively, so subfolders
-are also acceptable.
+with the dataset.
 
-The original dataset is not uploaded to Git! It is not included in this repository.
+The original dataset is not included in this repository.
 Review and comply with the dataset's current terms and cite the original dataset
 paper when publishing work based on it.
 
