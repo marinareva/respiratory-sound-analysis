@@ -3,9 +3,12 @@
 
 from pathlib import Path
 
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
 import soundfile as sf
 from IPython.display import Audio, display
-import pandas as pd
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = PROJECT_ROOT / "data" / "raw" / "icbhi"
@@ -47,7 +50,7 @@ def importAudioMetadata(data_dir: Path = DATA_DIR) -> pd.DataFrame:
         # Store the information for this recording.
         metadata.append({
             "filename": filename,
-            "patient_number": patient_number,
+            "patient_number": int(patient_number),
             "recording_index": recording_index,
             "chest_location": chest_location,
             "acquisition_mode": acquisition_mode,
@@ -64,27 +67,26 @@ def importAudioMetadata(data_dir: Path = DATA_DIR) -> pd.DataFrame:
     return metadata_table
 
 
-def play_recording(data_dir: Path = DATA_DIR) -> None:
-    """Let the user select and listen to an ICBHI recording."""
 
-    # Find all WAV recordings.
-    recordings = sorted(data_dir.rglob("*.wav"))
+def analyse_recording(metadata: pd.DataFrame) -> None:
+    """
+    Display all recordings belonging to a patient.
 
-    if not recordings:
-        print("No WAV recordings found.")
-        return
-
-    # Extract patient IDs from the recording filenames.
-    patient_ids = sorted({
-        int(recording.stem.split("_")[0])
-        for recording in recordings
-        if recording.stem.split("_")[0].isdigit()
-    })
+    Each recording is presented with its metadata, an audio player
+    and an amplitude waveform.
+    """
     
+    if metadata.empty:
+        print("The metadata table is empty.")
+        return
+    
+    # Extract the available patient IDs from the metadata table.
+    patient_ids = sorted(metadata["patient_number"].unique())
+
     if not patient_ids:
-        print("No valid patient IDs found in the filenames.")
+        print("No patient IDs found in the metadata table.")
         return
-    
+
     # Display the available patient ID range.
     print(f"\nAvailable patient IDs: {patient_ids[0]} - {patient_ids[-1]}")
 
@@ -96,50 +98,66 @@ def play_recording(data_dir: Path = DATA_DIR) -> None:
             return
 
         if choice.isdigit() and int(choice) in patient_ids:
-            patient_id = int(choice)
+            patient_number = int(choice)
             break
 
         print("Patient ID not found. Please try again.")
 
-    # Find all recordings belonging to the selected patient.
-    patient_recordings = [
-        recording for recording in recordings
-        if recording.stem.split("_")[0].isdigit()
-        and int(recording.stem.split("_")[0]) == patient_id
+
+    # Select all recordings belonging to the specified patient.
+    patient_recordings = metadata[
+        metadata["patient_number"] == patient_number
     ]
-    
-    print(f"\nRecordings available for patient {patient_id}:")
-    for i, recording in enumerate(patient_recordings, start=1):
-        print(f"  {i}. {recording.name}")
 
-    # If there is only one recording, select it automatically.
-    if len(patient_recordings) == 1:
-        sample_index = 0
+    # Check whether recordings are available for this patient.
+    if patient_recordings.empty:
+        print(f"No recordings found for patient {patient_number}.")
+        return
 
-    else:
-        # Ask the user to select one of the patient's recordings.
-        while True:
-            choice = input(
-                f"\nChoose recording (1-{len(patient_recordings)}): "
-            ).strip()
+    print(f"\nPatient {patient_number}")
+    print(f"Number of recordings: {len(patient_recordings)}")
 
-            if choice.isdigit():
-                sample_index = int(choice) - 1
+    # Process each recording belonging to the patient.
+    for _, recording in patient_recordings.iterrows():
 
-                if 0 <= sample_index < len(patient_recordings):
-                    break
+        # Load the audio signal.
+        audio, sample_rate = sf.read(
+            PROJECT_ROOT / recording["file_path"]
+        )
 
-            print(f"Please enter a number between 1 and {len(patient_recordings)}.")
+        # Calculate recording duration.
+        duration = len(audio) / sample_rate
 
-    # Select the recording.
-    sample_path = patient_recordings[sample_index]
-    
-    print(f"\nSelected recording: {sample_path.name}")
+        # Display recording information.
+        print(f"\nRecording: {recording['filename']}")
+        print(f"Sample rate: {sample_rate} Hz")
+        print(f"Duration: {duration:.2f} seconds")
 
-    # Load and play the audio.
-    audio, sample_rate = sf.read(sample_path)
+        # Display the audio player.
+        display(Audio(audio, rate=sample_rate, normalize=False))
 
-    print(f"Sample rate: {sample_rate} Hz")
-    print(f"Duration: {len(audio) / sample_rate:.2f} seconds")
+        # Convert stereo recordings to mono for waveform visualisation.
+        if audio.ndim == 2:
+            # if stereo, calculate avg of two channels at each time sample
+            # simplification for visualization: original recording untouched
+            waveform = audio.mean(axis=1)
+        else:
+            waveform = audio
 
-    display(Audio(audio, rate=sample_rate, normalize=False))
+        # Create the time axis.
+        time = np.arange(len(waveform)) / sample_rate
+
+        # Plot the amplitude waveform.
+        fig, ax = plt.subplots(figsize=(13, 3))
+
+        ax.plot(time, waveform, linewidth=0.5)
+
+        ax.set_title(recording["filename"])
+        ax.set_xlabel("Time (seconds)")
+        ax.set_ylabel("Amplitude")
+
+        ax.set_xlim(0, duration)
+        ax.grid(True, alpha=0.3)
+
+        plt.tight_layout()
+        plt.show()
