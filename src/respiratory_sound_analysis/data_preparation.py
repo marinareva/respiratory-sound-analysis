@@ -24,6 +24,12 @@ CHEST_LOCATIONS = {
     "Lr": "Lateral right"
 }
 
+ACQUISITION_MODE = {
+    "sc": "Mono",
+    "mc": "Stereo",
+}
+
+
 
 def importAudioMetadata(data_dir: Path = DATA_DIR) -> pd.DataFrame:
     """
@@ -109,10 +115,9 @@ def load_annotations(annotation_path: Path) -> pd.DataFrame:
     return annotations
 
 
-def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, markings: bool = False) -> None:
+def _display_recordings(patient_recordings: pd.DataFrame, markings: bool = False) -> None:
     """
     Display the audio player and waveform for each recording.
-    Optionally display left and right channels separately, alongisde their mean waveform (defined by 'stereo_view')
     Optionally include respiratory cycle annotations (defined by 'markings').
     Helper function for `analyse_recording()`.
     """
@@ -130,77 +135,24 @@ def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, mar
 
         # Display the original audio player.
         display(Audio(audio, rate=sample_rate, normalize=False))
-
-        # Determine whether the recording is stereo.
-        is_stereo = audio.ndim == 2 and audio.shape[1] == 2
-
-        # Create the mono/mean waveform.
-        if is_stereo:
-            waveform = audio.mean(axis=1)
-        else:
-            waveform = audio
-
+        
+        # Use the original mono audio signal for waveform visualisation.
+        waveform = audio
         time = np.arange(len(waveform)) / sample_rate
 
-        # Load annotations if requested.
-        if markings:
-            annotation_path = (
-                PROJECT_ROOT / recording["file_path"]
-            ).with_suffix(".txt")
-
-            annotations = load_annotations(annotation_path)
-
         # Create the figure layout.
-        if stereo_view and is_stereo:
-            fig = plt.figure(figsize=(13, 7), layout="constrained")
+        fig = plt.figure(figsize=(13, 4.5), layout="constrained")
 
-            grid = fig.add_gridspec(
-                4, 1,
-                height_ratios=[0.12, 1, 1, 0.18]
-            )
+        grid = fig.add_gridspec(
+            3, 1,
+            height_ratios=[0.12, 1, 0.18]
+        )
 
-            # Area 1: Header.
-            header_ax = fig.add_subplot(grid[0])
+        # Area 1: Header.
+        header_ax = fig.add_subplot(grid[0])
 
-            # Area 2: Separate stereo channels.
-            channel_grid = grid[1].subgridspec(1, 2)
-
-            left_ax = fig.add_subplot(channel_grid[0])
-            right_ax = fig.add_subplot(channel_grid[1])
-
-            # Area 3: Mean waveform.
-            ax = fig.add_subplot(grid[2])
-
-            # Plot the left channel.
-            left_ax.plot(time, audio[:, 0], linewidth=0.5)
-            left_ax.set_title("Left channel")
-            left_ax.set_xlabel("Time (seconds)")
-            left_ax.set_ylabel("Amplitude")
-            left_ax.set_xlim(0, duration)
-            left_ax.grid(True, alpha=0.3)
-
-            # Plot the right channel.
-            right_ax.plot(time, audio[:, 1], linewidth=0.5)
-            right_ax.set_title("Right channel")
-            right_ax.set_xlabel("Time (seconds)")
-            right_ax.set_ylabel("Amplitude")
-            right_ax.set_xlim(0, duration)
-            right_ax.grid(True, alpha=0.3)
-            
-
-        else:
-            fig = plt.figure(figsize=(13, 4.5), layout="constrained")
-
-            grid = fig.add_gridspec(
-                3, 1,
-                height_ratios=[0.12, 1, 0.18]
-            )
-
-            # Area 1: Header.
-            header_ax = fig.add_subplot(grid[0])
-
-            # Area 2: Mono or mean waveform.
-            ax = fig.add_subplot(grid[1])
+        # Area 2: Mono or mean waveform.
+        ax = fig.add_subplot(grid[1])
 
         # Configure the header.
         header_ax.axis("off")
@@ -215,13 +167,6 @@ def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, mar
 
         # Plot the mono or mean waveform.
         ax.plot(time, waveform, linewidth=0.5)
-
-        if stereo_view and is_stereo:
-            ax.set_title("Mean of left and right channels")
-
-        elif stereo_view and not is_stereo:
-            ax.set_title("Mono recording (single channel)")
-
         ax.set_xlabel("Time (seconds)")
         ax.set_ylabel("Amplitude")
         ax.set_xlim(0, duration)
@@ -229,6 +174,12 @@ def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, mar
 
         # Add respiratory cycle annotations if requested.
         if markings:
+            
+            # Load annotations if requested.
+            annotation_path = (
+                PROJECT_ROOT / recording["file_path"]
+            ).with_suffix(".txt")
+            annotations = load_annotations(annotation_path)
 
             for _, cycle in annotations.iterrows():
 
@@ -264,6 +215,10 @@ def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, mar
         chest_description = CHEST_LOCATIONS.get(
             chest_location, "Unknown location"
         )
+        acquisition_mode = recording["acquisition_mode"]
+        acquisition_description = ACQUISITION_MODE.get(
+            acquisition_mode, "Unknown mode"
+        )
 
         legend_elements = [
             Line2D([], [], color="none",
@@ -273,7 +228,7 @@ def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, mar
             Line2D([], [], color="none",
                    label=f"Chest location: {chest_description} ({chest_location})"),
             Line2D([], [], color="none",
-                   label=f"Acquisition mode: {recording['acquisition_mode']}"),
+                   label=f"Acquisition mode: {acquisition_description} ({acquisition_mode})"),
             Line2D([], [], color="none",
                    label=f"Recording equipment: {recording['recording_equipment']}"),
             Line2D([], [], color="none",
@@ -291,7 +246,7 @@ def _display_recordings(patient_recordings: pd.DataFrame, stereo_view: bool, mar
                        label="Cycle ending")
             ])
 
-        # Area 4: Metadata and optional annotation legend.
+        # Area 3: Metadata and optional annotation legend.
         legend_ax = fig.add_subplot(grid[-1])
         legend_ax.axis("off")
 
@@ -354,27 +309,9 @@ def analyse_recording(metadata: pd.DataFrame, markings: bool = False) -> None:
 
     print(f"\nPatient {patient_number}")
     print(f"Number of recordings: {len(patient_recordings)}")
-    
-    # Ask the user to select the visualization mode.
-    while True:
-        choice = input(
-            "\nVisualization mode: "
-            "(m) Mono or (s) Stereo inspection? "
-        ).strip().lower()
-
-        if choice == "m":
-            stereo_view = False
-            break
-
-        elif choice == "s":
-            stereo_view = True
-            break
-
-        else:
-            print("Please enter 'm' or 's'.")
 
     # Display the recordings.
-    _display_recordings(patient_recordings, stereo_view=stereo_view, markings=markings)
+    _display_recordings(patient_recordings, markings=markings)
 
     # Offer annotated view after the initial unmarked view.
     if not markings:
@@ -387,7 +324,7 @@ def analyse_recording(metadata: pd.DataFrame, markings: bool = False) -> None:
             ).strip().lower()
 
             if choice == "y":
-                _display_recordings(patient_recordings, stereo_view=stereo_view, markings=True)
+                _display_recordings(patient_recordings, markings=True)
                 break
 
             elif choice == "n":
