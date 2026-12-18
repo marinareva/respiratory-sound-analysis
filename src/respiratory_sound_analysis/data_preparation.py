@@ -1,4 +1,6 @@
 
+# Developed by: Marina Reva
+
 """Functions for preparing and organizing respiratory sound data."""
 
 from pathlib import Path
