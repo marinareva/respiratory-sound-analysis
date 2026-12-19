@@ -11,16 +11,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /workspace
 
+# Install Python dependencies
 COPY requirements.txt .
 RUN python -m pip install --upgrade pip && pip install -r requirements.txt
 
-COPY . .
+COPY pyproject.toml .
+COPY src/ ./src/
+
+# Install the project
 RUN pip install -e .
 
-# Run as a non-root user.
-RUN useradd --create-home --uid 1000 appuser \
-    && mkdir -p /workspace/data /workspace/outputs \
-    && chown -R appuser:appuser /workspace
+# Create a non-root user
+RUN useradd --create-home --uid 1000 appuser
+# Run as a non-root user
 USER appuser
 
 EXPOSE 8888

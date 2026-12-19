@@ -11,97 +11,11 @@ import matplotlib.pyplot as plt
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
-def analyse_frequency_spectrum(metadata: pd.DataFrame) -> None:
-    """
-    Display the relative frequency spectrum of a selected recording.
-
-    The FFT is calculated from the original audio samples.
-    Only the positive-frequency components are displayed,
-    excluding the zero-frequency (DC) component.
-    """
-
-    # Ask for a patient ID.
-    patient_id = int(input("Enter patient ID: "))
-
-    # Select recordings belonging to the chosen patient.
-    patient_recordings = (
-        metadata[metadata["patient_number"] == patient_id]
-        .sort_values("filename")
-        .reset_index(drop=True)
-    )
-
-    if patient_recordings.empty:
-        print(f"No recordings found for patient {patient_id}.")
-        return
-
-    # Display the available recordings.
-    print(f"\nRecordings available for patient {patient_id}:")
-
-    for index, recording in patient_recordings.iterrows():
-        print(f"{index + 1}. {recording['filename']}")
-
-    # Ask the user to select a recording.
-    selection = int(input("\nSelect a recording number: "))
-
-    if selection < 1 or selection > len(patient_recordings):
-        print("Invalid recording selection.")
-        return
-
-    recording = patient_recordings.iloc[selection - 1]
-
-    # Load the original audio samples.
-    # Use the sampling frequency stored in the metadata (checks if match for safety)
-    file_path = PROJECT_ROOT / recording["file_path"]
-    audio, file_sample_rate = sf.read(file_path)
-    sample_rate = int(recording["sampling_frequency"])
-    if file_sample_rate != sample_rate:
-        raise ValueError(
-            "Sampling frequency in metadata does not match the WAV file."
-        )
-
-    # Calculate the FFT and its magnitude spectrum. 
-    # Construct the frequency axis.
-    fft_values = np.fft.rfft(audio)
-    
-    magnitude = np.abs(fft_values)
-    frequencies = np.fft.rfftfreq(
-        len(audio),
-        d=1 / sample_rate
-    )
-    # Exclude the zero-frequency (DC) component.
-    frequencies = frequencies[1:]
-    magnitude = magnitude[1:]
-
-    # Normalize the magnitude spectrum for visualization.
-    max_magnitude = np.max(magnitude)
-
-    if max_magnitude == 0:
-        print("The recording has no non-zero frequency components.")
-        return
-
-    relative_magnitude = magnitude / max_magnitude
-
-    # Display the relative frequency spectrum.
-    plt.figure(figsize=(13, 5))
-
-    plt.plot(frequencies, relative_magnitude, linewidth=0.6)
-
-    plt.title(f"Relative Frequency Spectrum: {recording['filename']}")
-    plt.xlabel("Frequency (Hz)")
-    plt.ylabel("Relative Magnitude")
-    plt.xlim(0, sample_rate / 2)
-    plt.ylim(0, 1.05)
-    plt.grid(True, alpha=0.3)
-
-    plt.show()
-    
-    
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> pd.DataFrame:
+def calculate_fft(
+    metadata: pd.DataFrame, 
+    ena_features: pd.DataFrame = None,
+    n_recordings: int = None
+    ) -> pd.DataFrame:
     """
     Calculate relative frequency spectrum for every recording.
     The FFT is calculated from the original audio samples.
@@ -109,7 +23,15 @@ def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> 
         - frequencies_hz
         - magnitude_db
     """
+    
+     # Validate input 
+    if n_recordings is not None:
+        if not isinstance(n_recordings, int) or isinstance(n_recordings, bool):
+            raise TypeError("n_recordings must be an integer or None.")
 
+        if n_recordings < 1:
+            raise ValueError("n_recordings must be greater than zero.")
+    
     # Validate the input tables.
     if not isinstance(metadata, pd.DataFrame):
         raise TypeError("metadata must be a pandas DataFrame.")
@@ -132,9 +54,9 @@ def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> 
             "filename",
             "patient_number"
         ]].copy()
-
+        
         print("Feature table 'ena_features' created.")
-
+        
     else:
         # Ensure that all required columns exist.
         required_columns = [
@@ -146,18 +68,25 @@ def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> 
             if column not in ena_features.columns:
                 ena_features[column] = metadata[column].values
 
-        # Check that the recording identifiers match.
+        # Check recording identifiers.
         if not ena_features["filename"].equals(metadata["filename"]):
             raise ValueError(
                 "ena_features does not correspond to metadata "
                 "in the same row order."
             )
+            
+    if "fft_path" not in ena_features.columns:
+        ena_features["fft_path"] = pd.NA
 
-    frequencies_list = []
-    magnitudes_list = []
-    total_recordings = len(metadata)
-    batch_size = 50
-    
+    total_recordings = (
+        len(metadata) if n_recordings is None
+        else min(n_recordings, len(metadata))
+    )
+
+    fft_output_dir = PROJECT_ROOT / "data" / "processed" / "fft"
+    fft_output_dir.mkdir(parents=True, exist_ok=True)
+
+    metadata = metadata.iloc[:total_recordings]
 
     # Calculate the FFT for each recording.
     for i, (_, recording) in enumerate(metadata.iterrows(), start=1):
@@ -166,6 +95,12 @@ def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> 
         audio, file_sample_rate = sf.read(file_path)
         sample_rate = int(recording["sampling_frequency"])
 
+        # Safeguard
+        if file_sample_rate != sample_rate:
+            raise ValueError(
+                f"Sampling frequency mismatch for {recording['filename']}"
+            )
+            
         # Calculate the FFT.
         fft_values = np.fft.rfft(audio)
         magnitude = np.abs(fft_values)
@@ -193,27 +128,20 @@ def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> 
             np.maximum(relative_magnitude, 1e-12)
         )
 
-        frequencies_list.append(frequencies)
-        magnitudes_list.append(magnitude_db)
-        
-        # Store results every 50 recordings or at the end.
-        if i % batch_size == 0 or i == total_recordings:
+        output_path = fft_output_dir / f"{recording['filename']}.npz"
 
-            start_index = i - len(frequencies_list)
-            end_index = i
+        np.savez_compressed(
+            output_path,
+            frequencies_hz=frequencies,
+            magnitude_db=magnitude_db
+        )
 
-            ena_features.loc[
-                start_index:end_index - 1, "frequencies_hz"
-            ] = frequencies_list
-
-            ena_features.loc[
-                start_index:end_index - 1, "magnitude_db"
-            ] = magnitudes_list
-
-            # Clear temporary lists.
-            frequencies_list.clear()
-            magnitudes_list.clear()
-        
+        ena_features.loc[
+            ena_features["filename"] == recording["filename"],
+            "fft_path"
+        ] = str(output_path.relative_to(PROJECT_ROOT))
+       
+       
         # Display progress.
         percentage = (i / total_recordings) * 100
 
@@ -225,14 +153,16 @@ def calculate_fft(metadata: pd.DataFrame, ena_features: pd.DataFrame = None) -> 
         )
 
     print()
-
-    print(f"\nFFT calculated for {len(ena_features)} recordings.")
+    print(f"\nFFT calculated for {total_recordings} recordings.")
 
     return ena_features
 
 
 
-def plot_frequency_spectrum(ena_features: pd.DataFrame, filename: str) -> None:
+def plot_frequency_spectrum(
+    ena_features: pd.DataFrame, 
+    patient_number: int
+    ) -> None:
     """
     Plot already-calculated relative frequency spectrum.
     The frequency axis uses a logarithmic scale.
@@ -242,10 +172,10 @@ def plot_frequency_spectrum(ena_features: pd.DataFrame, filename: str) -> None:
     # Validate the feature table.
     required_columns = {
         "filename",
-        "frequencies_hz",
-        "magnitude_db"
+        "patient_number",
+        "fft_path"
     }
-
+    
     if not isinstance(ena_features, pd.DataFrame):
         raise TypeError("ena_features must be a pandas DataFrame.")
 
@@ -254,28 +184,57 @@ def plot_frequency_spectrum(ena_features: pd.DataFrame, filename: str) -> None:
             f"ena_features must contain: {required_columns}"
         )
 
-    # Retrieve the selected recording.
-    selected = ena_features[
-        ena_features["filename"] == filename
+    # Retrieve recordings belonging to the selected patient.
+    patient_recordings = ena_features[
+        ena_features["patient_number"] == patient_number
+    ]
+    
+    if patient_recordings.empty:
+        raise ValueError(f"Patient not found: {patient_number}")
+    
+    # Keep only recordings with calculated FFTs.
+    patient_recordings = patient_recordings[
+        patient_recordings["fft_path"].notna()
     ]
 
-    if selected.empty:
-        raise ValueError(f"Recording not found: {filename}")
+    if patient_recordings.empty:
+        raise ValueError(
+            f"No FFT data available for patient {patient_number}."
+        )
 
-    if len(selected) > 1:
-        raise ValueError(f"Duplicate filename: {filename}")
+    # Display available recordings.
+    print(f"\nRecordings for patient {patient_number}:")
+    for i, (_, recording) in enumerate(
+        patient_recordings.iterrows(), start=1
+    ):
+        print(f"{i}. {recording['filename']}")
+    
+    # Ask the user to select a recording.
+    selection = int(input("\nSelect a recording: "))
 
-    recording = selected.iloc[0]
+    if selection < 1 or selection > len(patient_recordings):
+        raise ValueError("Invalid recording selection.")
 
-    frequencies = recording["frequencies_hz"]
-    magnitude_db = recording["magnitude_db"]
+    recording = patient_recordings.iloc[selection - 1]
 
+    # Retrieve the FFT data.
+    fft_path = PROJECT_ROOT / Path(recording["fft_path"])
+
+    if not fft_path.is_file():
+        raise FileNotFoundError(
+            f"FFT file not found: {fft_path}"
+        )
+    
+    with np.load(fft_path) as fft_data:
+        frequencies = fft_data["frequencies_hz"]
+        magnitude_db = fft_data["magnitude_db"]
+    
     # Plot the frequency spectrum.
     fig, ax = plt.subplots(figsize=(13, 5))
 
     ax.plot(frequencies, magnitude_db, linewidth=0.6)
 
-    ax.set_title(f"Relative Frequency Spectrum: {filename}")
+    ax.set_title(f"Relative Frequency Spectrum: {recording['filename']}")
     ax.set_xlabel("Frequency (Hz)")
     ax.set_ylabel("Relative Magnitude (dB)")
 
